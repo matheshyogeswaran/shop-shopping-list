@@ -1,10 +1,13 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { DEFAULT_CATEGORY, type Category } from '../lib/categories'
 import type { Result } from '../lib/useShoppingList'
+import { CategorySelect } from './CategorySelect'
 
-type Props = { onAdd: (name: string) => Promise<Result> }
+type Props = { onAdd: (name: string, category: Category) => Promise<Result> }
 
 export function AddItemForm({ onAdd }: Props) {
   const [text, setText] = useState('')
+  const [category, setCategory] = useState<Category>(DEFAULT_CATEGORY)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -14,16 +17,18 @@ export function AddItemForm({ onAdd }: Props) {
     if (busy) return
     setBusy(true)
     setError('')
-    const result = await onAdd(text)
+    const result = await onAdd(text, category)
     setBusy(false)
-    if (result.ok) setText('')
-    else setError(result.message)
+    if (result.ok) {
+      setText('')
+      setCategory(DEFAULT_CATEGORY)
+    } else setError(result.message)
     input.current?.focus() // ready for the next item
   }
 
   return (
     <form onSubmit={submit} noValidate>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2 sm:flex-nowrap">
         <input
           ref={input}
           value={text}
@@ -40,11 +45,12 @@ export function AddItemForm({ onAdd }: Props) {
           autoComplete="off"
           autoCapitalize="words"
           enterKeyHint="done"
-          className="h-14 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-lg"
+          className="h-14 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-4 text-lg"
         />
+        <CategorySelect value={category} onChange={setCategory} disabled={busy} className="flex-1 sm:w-60 sm:flex-none" />
         <button
           disabled={busy}
-          className="h-14 w-24 shrink-0 rounded-xl bg-teal-700 text-lg font-semibold text-white active:bg-teal-800 disabled:opacity-60"
+          className="h-14 w-22 shrink-0 rounded-xl bg-teal-700 text-lg font-semibold text-white active:bg-teal-800 disabled:opacity-60"
         >
           {busy ? 'Adding…' : 'Add'}
         </button>

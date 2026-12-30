@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { ShoppingList } from './components/ShoppingList'
 import { SignIn } from './components/SignIn'
-import { readStored, writeStored } from './lib/storage'
+import { LISTS_KEY, readStored, writeStored } from './lib/storage'
 import { isConfigured, supabase, type Role } from './lib/supabase'
 
 export default function App() {
@@ -24,7 +24,7 @@ export default function App() {
   async function signOut() {
     // 'local' matters: the login is shared, and the default would sign out every phone.
     await supabase.auth.signOut({ scope: 'local' })
-    writeStored('lists', null)
+    writeStored(LISTS_KEY, null)
   }
 
   if (!isConfigured) {

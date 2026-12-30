@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import type { Category } from '../lib/categories'
 import { tidy } from '../lib/format'
 import type { ShoppingItem } from '../lib/supabase'
-import { useShoppingList } from '../lib/useShoppingList'
+import { useShoppingList, type Result } from '../lib/useShoppingList'
 import { AddItemForm } from './AddItemForm'
+import { CategoryFilter, type Filter } from './CategoryFilter'
 import { ItemRow } from './ItemRow'
 
 const RECENT_COUNT = 5
@@ -11,8 +13,9 @@ type Props = { name: string; canPurchase: boolean; onSignOut: () => void }
 type Notice = { text: string; undo?: () => void }
 
 export function ShoppingList({ name, canPurchase, onSignOut }: Props) {
-  const { lists, loadFailed, refresh, addItem, setPurchased, loadMoreHistory } = useShoppingList()
+  const { lists, loadFailed, refresh, addItem, editItem, deleteItem, setPurchased, loadMoreHistory } = useShoppingList()
   const [showHistory, setShowHistory] = useState(false)
+  const [filter, setFilter] = useState<Filter>('all')
   const [notice, setNotice] = useState<Notice | null>(null)
 
   useEffect(() => {
@@ -21,10 +24,29 @@ export function ShoppingList({ name, canPurchase, onSignOut }: Props) {
     return () => window.clearTimeout(timer)
   }, [notice])
 
-  async function add(text: string) {
-    const result = await addItem(text, name)
-    if (result.ok) setNotice({ text: `${tidy(text)} added` })
+  async function add(text: string, category: Category) {
+    const result = await addItem(text, category, name)
+    if (result.ok) {
+      setNotice({ text: `${tidy(text)} added to ${category}` })
+      // Never leave the new item hidden behind another category's filter.
+      setFilter((current) => (current === category ? current : 'all'))
+    }
     return result
+  }
+
+  async function edit(item: ShoppingItem, text: string, category: Category) {
+    const result = await editItem(item, text, category)
+    if (result.ok) {
+      if (tidy(text) !== item.item_name) setNotice({ text: `Changed to ${tidy(text)}` })
+      else if (category !== item.category) setNotice({ text: `${item.item_name} moved to ${category}` })
+    }
+    return result
+  }
+
+  async function remove(item: ShoppingItem) {
+    if (!window.confirm(`Delete “${item.item_name}” from the list?`)) return
+    const result = await deleteItem(item)
+    setNotice({ text: result.ok ? `${item.item_name} deleted` : result.message })
   }
 
   async function changePurchased(item: ShoppingItem, isPurchased: boolean) {
@@ -104,7 +126,16 @@ export function ShoppingList({ name, canPurchase, onSignOut }: Props) {
                 )}
               </h2>
               {lists ? (
-                <Items items={lists.pending} empty="Nothing needed right now." onToggle={markPurchased} />
+                <>
+                  <CategoryFilter items={lists.pending} value={filter} onChange={setFilter} />
+                  <Items
+                    items={filter === 'all' ? lists.pending : lists.pending.filter((item) => item.category === filter)}
+                    empty={filter === 'all' ? 'Nothing needed right now.' : `Nothing needed in ${filter}.`}
+                    onToggle={markPurchased}
+                    onEdit={edit}
+                    onDelete={remove}
+                  />
+                </>
               ) : (
                 !loadFailed && <p className="py-6 text-center text-slate-600">Loading the list…</p>
               )}
@@ -157,16 +188,18 @@ type ItemsProps = {
   items: ShoppingItem[]
   empty: string
   onToggle?: (item: ShoppingItem) => Promise<void>
+  onEdit?: (item: ShoppingItem, name: string, category: Category) => Promise<Result>
+  onDelete?: (item: ShoppingItem) => Promise<void>
 }
 
-function Items({ items, empty, onToggle }: ItemsProps) {
+function Items({ items, empty, onToggle, onEdit, onDelete }: ItemsProps) {
   if (items.length === 0) {
     return <p className="rounded-xl border border-dashed border-slate-300 py-6 text-center text-slate-600">{empty}</p>
   }
   return (
     <ul className="space-y-2">
       {items.map((item) => (
-        <ItemRow key={item.id} item={item} onToggle={onToggle} />
+        <ItemRow key={item.id} item={item} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete} />
       ))}
     </ul>
   )

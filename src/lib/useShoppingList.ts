@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Category } from './categories'
 import { tidy } from './format'
-import { readStored, writeStored } from './storage'
+import { LISTS_KEY, readStored, writeStored } from './storage'
 import { supabase, type ShoppingItem } from './supabase'
 
 const PAGE_SIZE = 50
-const COLUMNS = 'id, item_name, added_by, created_at, is_purchased, purchased_at'
+const COLUMNS = 'id, item_name, category, added_by, created_at, is_purchased, purchased_at'
 const DUPLICATE = '23505' // Postgres unique_violation
+const NO_MATCH = 'PGRST116' // the item was bought or deleted by someone else
 
 export type Result = { ok: true } | { ok: false; message: string }
 
@@ -27,7 +29,7 @@ function placeItem(lists: Lists | null, item: ShoppingItem): Lists {
 
 export function useShoppingList() {
   // Start from the last list seen on this phone, so it shows instantly.
-  const [lists, setLists] = useState<Lists | null>(() => readStored<Lists | null>('lists', null))
+  const [lists, setLists] = useState<Lists | null>(() => readStored<Lists | null>(LISTS_KEY, null))
   const [loadFailed, setLoadFailed] = useState(false)
   const historyLimit = useRef(PAGE_SIZE)
   const latestRequest = useRef(0)
@@ -60,7 +62,7 @@ export function useShoppingList() {
   }, [])
 
   useEffect(() => {
-    if (lists) writeStored('lists', { ...lists, completed: lists.completed.slice(0, PAGE_SIZE) })
+    if (lists) writeStored(LISTS_KEY, { ...lists, completed: lists.completed.slice(0, PAGE_SIZE) })
   }, [lists])
 
   useEffect(() => {
@@ -101,7 +103,7 @@ export function useShoppingList() {
     void refresh()
   }
 
-  async function addItem(input: string, addedBy: string): Promise<Result> {
+  async function addItem(input: string, category: Category, addedBy: string): Promise<Result> {
     const name = tidy(input)
     if (!name) return { ok: false, message: 'Type an item name first.' }
 
@@ -113,7 +115,7 @@ export function useShoppingList() {
 
     const { data, error } = await supabase
       .from('shopping_items')
-      .insert({ item_name: name, added_by: addedBy })
+      .insert({ item_name: name, category, added_by: addedBy })
       .select(COLUMNS)
       .single()
     if (error) {
@@ -125,6 +127,47 @@ export function useShoppingList() {
     return { ok: true }
   }
 
+  async function editItem(item: ShoppingItem, input: string, category: Category): Promise<Result> {
+    const name = tidy(input)
+    if (!name) return { ok: false, message: 'Type an item name first.' }
+    if (name === item.item_name && category === item.category) return { ok: true }
+
+    const { data, error } = await supabase
+      .from('shopping_items')
+      .update({ item_name: name, category })
+      .eq('id', item.id)
+      .eq('is_purchased', false)
+      .select(COLUMNS)
+      .single()
+    if (error) {
+      if (error.code === DUPLICATE) return { ok: false, message: `“${name}” is already on the list.` }
+      if (error.code === NO_MATCH) {
+        void refresh()
+        return { ok: false, message: 'Someone has just bought or deleted this item.' }
+      }
+      return { ok: false, message: 'Couldn’t save the change. Check your connection and try again.' }
+    }
+    applyChange(data)
+    return { ok: true }
+  }
+
+  async function deleteItem(item: ShoppingItem): Promise<Result> {
+    const { data, error } = await supabase
+      .from('shopping_items')
+      .delete()
+      .eq('id', item.id)
+      .eq('is_purchased', false)
+      .select('id')
+    if (error) return { ok: false, message: 'Couldn’t delete the item. Check your connection and try again.' }
+    if (data.length === 0) {
+      void refresh()
+      return { ok: false, message: 'Someone has just bought or deleted this item.' }
+    }
+    setLists((current) => current && { ...current, pending: current.pending.filter(({ id }) => id !== item.id) })
+    void refresh()
+    return { ok: true }
+  }
+
   async function setPurchased(item: ShoppingItem, isPurchased: boolean): Promise<Result> {
     const { data, error } = await supabase
       .from('shopping_items')
@@ -133,6 +176,10 @@ export function useShoppingList() {
       .select(COLUMNS)
       .single()
     if (error) {
+      if (error.code === NO_MATCH) {
+        void refresh()
+        return { ok: false, message: 'Someone has just deleted this item.' }
+      }
       return {
         ok: false,
         message:
@@ -150,5 +197,5 @@ export function useShoppingList() {
     return refresh()
   }
 
-  return { lists, loadFailed, refresh, addItem, setPurchased, loadMoreHistory }
+  return { lists, loadFailed, refresh, addItem, editItem, deleteItem, setPurchased, loadMoreHistory }
 }

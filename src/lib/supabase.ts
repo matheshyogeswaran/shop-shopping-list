@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { Category } from './categories'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
@@ -18,6 +19,7 @@ export const LOGIN_EMAILS: Record<Role, string> = {
 export type ShoppingItem = {
   id: string
   item_name: string
+  category: Category
   added_by: string | null
   created_at: string
   is_purchased: boolean

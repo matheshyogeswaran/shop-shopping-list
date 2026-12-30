@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { DEFAULT_CATEGORY, type Category } from '../lib/categories'
-import type { Result } from '../lib/useShoppingList'
+import type { Result } from '../lib/supabase'
 import { CategorySelect } from './CategorySelect'
 
 type Props = { onAdd: (name: string, category: Category) => Promise<Result> }

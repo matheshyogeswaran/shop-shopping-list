@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { CATEGORY_COLOURS, type Category } from '../lib/categories'
 import { formatWhen } from '../lib/format'
-import type { ShoppingItem } from '../lib/supabase'
-import type { Result } from '../lib/useShoppingList'
+import type { Result, ShoppingItem } from '../lib/supabase'
 import { CategorySelect } from './CategorySelect'
 
 type Props = {

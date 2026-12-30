@@ -9,6 +9,9 @@ export const isConfigured = Boolean(url && key)
 // Placeholders stop createClient throwing, so App can show a setup message.
 export const supabase = createClient(url || 'http://localhost', key || 'missing')
 
+/** What saving something returns; the message is shown to the person. */
+export type Result = { ok: true } | { ok: false; message: string }
+
 export type Role = 'staff' | 'owner'
 
 export const LOGIN_EMAILS: Record<Role, string> = {

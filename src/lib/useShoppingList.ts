@@ -2,14 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Category } from './categories'
 import { tidy } from './format'
 import { LISTS_KEY, readStored, writeStored } from './storage'
-import { supabase, type ShoppingItem } from './supabase'
+import { supabase, type Result, type ShoppingItem } from './supabase'
+import { useLiveRefresh } from './useLiveRefresh'
 
 const PAGE_SIZE = 50
 const COLUMNS = 'id, item_name, category, added_by, created_at, is_purchased, purchased_at'
 const DUPLICATE = '23505' // Postgres unique_violation
 const NO_MATCH = 'PGRST116' // the item was bought or deleted by someone else
-
-export type Result = { ok: true } | { ok: false; message: string }
 
 type Lists = { pending: ShoppingItem[]; completed: ShoppingItem[]; hasMore: boolean }
 
@@ -65,38 +64,7 @@ export function useShoppingList() {
     if (lists) writeStored(LISTS_KEY, { ...lists, completed: lists.completed.slice(0, PAGE_SIZE) })
   }, [lists])
 
-  useEffect(() => {
-    void refresh()
-
-    // Group bursts of changes into one refresh.
-    let timer: number | undefined
-    const refreshSoon = () => {
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => void refresh(), 150)
-    }
-
-    const channel = supabase
-      .channel(`shopping-items-${Date.now()}-${Math.random()}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items' }, refreshSoon)
-      // Sent when listening has (re)started: catch up on anything missed before then.
-      .on('system', {}, refreshSoon)
-      .subscribe()
-
-    // Phones pause background tabs, so also catch up when the app is reopened.
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') refreshSoon()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('online', refreshSoon)
-
-    return () => {
-      window.clearTimeout(timer)
-      latestRequest.current++ // ignore any answer still on its way
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('online', refreshSoon)
-      void supabase.removeChannel(channel)
-    }
-  }, [refresh])
+  useLiveRefresh('shopping_items', refresh)
 
   const applyChange = (item: ShoppingItem) => {
     setLists((current) => placeItem(current, item))

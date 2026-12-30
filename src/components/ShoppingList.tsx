@@ -1,28 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { Category } from '../lib/categories'
 import { tidy } from '../lib/format'
-import type { ShoppingItem } from '../lib/supabase'
-import { useShoppingList, type Result } from '../lib/useShoppingList'
+import type { Result, ShoppingItem } from '../lib/supabase'
+import { useShoppingList } from '../lib/useShoppingList'
 import { AddItemForm } from './AddItemForm'
 import { CategoryFilter, type Filter } from './CategoryFilter'
 import { ItemRow } from './ItemRow'
+import { LoadError } from './LoadError'
+import { Toast, useNotice } from './Toast'
 
 const RECENT_COUNT = 5
 
-type Props = { name: string; canPurchase: boolean; onSignOut: () => void }
-type Notice = { text: string; undo?: () => void }
+type Props = { name: string; canPurchase: boolean }
 
-export function ShoppingList({ name, canPurchase, onSignOut }: Props) {
+export function ShoppingList({ name, canPurchase }: Props) {
   const { lists, loadFailed, refresh, addItem, editItem, deleteItem, setPurchased, loadMoreHistory } = useShoppingList()
   const [showHistory, setShowHistory] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
-  const [notice, setNotice] = useState<Notice | null>(null)
-
-  useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(null), notice.undo ? 6000 : 3000)
-    return () => window.clearTimeout(timer)
-  }, [notice])
+  const [notice, setNotice] = useNotice()
 
   async function add(text: string, category: Category) {
     const result = await addItem(text, category, name)
@@ -66,31 +61,13 @@ export function ShoppingList({ name, canPurchase, onSignOut }: Props) {
   }
 
   return (
-    <div className="min-h-dvh pb-28">
-      <header className="bg-teal-700 pt-[env(safe-area-inset-top)] text-white">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-4">
-          <div>
-            <h1 className="text-xl font-bold">Shop Shopping List</h1>
-            <p className="text-teal-50">Shared list for everyone</p>
-          </div>
-          <button
-            onClick={() => window.confirm(`Sign out ${name} on this phone?`) && onSignOut()}
-            aria-label={`Signed in as ${name}. Sign out`}
-            className="h-12 max-w-32 shrink-0 truncate rounded-xl px-3 text-sm font-medium ring-1 ring-white/40 focus-visible:outline-white"
-          >
-            {name}
-          </button>
-        </div>
-      </header>
-
+    <>
       <main className="mx-auto max-w-2xl space-y-8 px-4 py-5">
         {loadFailed && (
-          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-amber-100 p-4 text-amber-950">
-            <span>{lists ? 'Can’t refresh. This list may be out of date.' : 'Couldn’t load the list.'}</span>
-            <button onClick={() => void refresh()} className="h-12 shrink-0 rounded-xl bg-white px-4 font-semibold">
-              Try again
-            </button>
-          </div>
+          <LoadError
+            message={lists ? 'Can’t refresh. This list may be out of date.' : 'Couldn’t load the list.'}
+            onRetry={() => void refresh()}
+          />
         )}
 
         {showHistory ? (
@@ -165,22 +142,8 @@ export function ShoppingList({ name, canPurchase, onSignOut }: Props) {
         )}
       </main>
 
-      <div
-        role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-0 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
-      >
-        {notice && (
-          <div className="pointer-events-auto flex min-h-14 max-w-md items-center gap-4 rounded-xl bg-slate-900 px-5 py-1 font-medium text-white shadow-lg">
-            <span className="wrap-anywhere">{notice.text}</span>
-            {notice.undo && (
-              <button onClick={notice.undo} className="h-12 px-2 font-bold text-teal-300 focus-visible:outline-white">
-                Undo
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+      <Toast notice={notice} />
+    </>
   )
 }
 

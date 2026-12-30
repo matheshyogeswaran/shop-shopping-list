@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
-import { ShoppingList } from './components/ShoppingList'
+import { Home } from './components/Home'
 import { SignIn } from './components/SignIn'
 import { LISTS_KEY, readStored, writeStored } from './lib/storage'
 import { isConfigured, supabase, type Role } from './lib/supabase'
@@ -45,7 +45,7 @@ export default function App() {
     )
   }
 
-  return <ShoppingList name={name} canPurchase={role === 'owner'} onSignOut={signOut} />
+  return <Home name={name} role={role} onSignOut={signOut} />
 }
 
 function Message({ children }: { children: React.ReactNode }) {

@@ -4,6 +4,10 @@ A shared shopping list for the shop. Anyone on the team adds what has run out fr
 
 It is not a stock or inventory system.
 
+The app has two sections: **Shopping List** and **Temperature Records**.
+
+### Shopping List
+
 - Add an item by typing it and tapping **Add** (or pressing Enter)
 - Every item has a category (Grocery unless changed), and the list can be filtered by category
 - Live updates on every phone
@@ -12,6 +16,14 @@ It is not a stock or inventory system.
 - The owner marks items as bought, and can undo it
 - Purchase history shows who added each item and when it was bought
 - Installs on the home screen, and shows the last loaded list when there is no signal
+
+### Temperature Records
+
+- Morning and evening temperatures in °C for the Freezer, Dairy, Soft Drinks and Cakes
+- Today's checks show as Pending or Completed, with the time and the person's name
+- Mistakes are fixed with a correction and a reason; the original reading is always kept
+- Past records can be viewed by date
+- The owner sets limits for each section, and readings outside them are highlighted
 
 ## Technology
 
@@ -22,6 +34,8 @@ React, TypeScript, Vite and Tailwind CSS, with Supabase (PostgreSQL, Auth, Realt
 | `src/App.tsx` | Decides between sign-in and the list |
 | `src/components/` | Screens and UI pieces |
 | `src/lib/useShoppingList.ts` | Loads, saves and live-updates the list |
+| `src/lib/temperature.ts` | Monitored sections, time zone and temperature formatting |
+| `src/lib/useTemperatures.ts` | Loads, saves and live-updates temperature records |
 | `src/lib/categories.ts` | Category names and badge colours |
 | `supabase/migrations/` | Database table, rules and permissions |
 | `supabase/assign_roles.sql` | Gives the two logins their roles |
@@ -36,6 +50,11 @@ There are two shared logins, each with its own passcode. Each person enters thei
 | Staff | Yes | Yes | Yes | No |
 | Owner | Yes | Yes | Yes | Yes |
 
+| Login | View temperature records | Add readings | Correct readings | Set limits |
+| --- | --- | --- | --- | --- |
+| Staff | Yes | Yes | Today's only | No |
+| Owner | Yes | Yes | Any day | Yes |
+
 Give the owner passcode to anyone who is allowed to mark items as bought.
 
 The database enforces these rules, so they can't be bypassed from the browser. "Added by" is the name the person typed at sign-in, so treat it as a label and not as proof of identity.
@@ -49,6 +68,7 @@ The database enforces these rules, so they can't be bypassed from the browser. "
    3. `20261230000100_delete_items.sql` allows deleting pending items
    4. `20261230000200_categories.sql` adds categories, and puts existing items in Grocery
    5. `20261230000300_crisps_category.sql` adds the Crisps category
+   6. `20261230000400_temperature_records.sql` adds temperature readings and limits
 3. **Create the two logins.** In **Authentication > Users**, choose **Add user > Create new user**, and turn on **Auto Confirm User**:
    - `staff@shop.example` with the staff passcode
    - `owner@shop.example` with a different owner passcode
@@ -73,11 +93,24 @@ Put later database changes in a new file in `supabase/migrations/`. Don't edit o
 
 ### Realtime
 
-The migration turns this on by adding `shopping_items` to the `supabase_realtime` publication. To check, look for the table under **Database > Publications > supabase_realtime**. Item details in live updates follow the same access rules as the list. Delete notices contain only the item's random ID.
+The migrations turn this on by adding `shopping_items`, `temperature_readings` and `temperature_limits` to the `supabase_realtime` publication. To check, look for the tables under **Database > Publications > supabase_realtime**. Item details in live updates follow the same access rules as the list. Delete notices contain only the item's random ID.
 
 ### Changing the categories
 
 The names are listed in both `src/lib/categories.ts` and the `category_is_known` rule in the database. To change them, edit the first and add a migration that replaces the second.
+
+### Temperature limits
+
+Limits start empty, and nothing is flagged until they are set. Sign in as the owner, open **Temperature Records > Set temperature limits**, and enter the lowest and highest temperature for each section. Use the limits in your own food safety plan.
+
+Each reading keeps the limits that applied when it was taken, so changing them later doesn't alter past records.
+
+### How temperature records are kept
+
+- `temperature_readings` only ever gains rows. The database refuses to change or delete one, even from the Supabase dashboard.
+- A correction is a new row whose `corrects_id` points to the reading it replaces.
+- The database sets the date and time, using UK time. A missed check can't be filled in later and shows as "Not recorded".
+- If the shop is in another time zone, change it in `src/lib/temperature.ts` and in the `shop_today()` database function.
 
 ## Run it locally
 
